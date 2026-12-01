@@ -3,6 +3,9 @@
     name,
     useNftables ? true,
     lines,
+    fileExits ? [],
+    msgExits ? [],
+    cmdExits ? [],
   }: {config, ...}: {
     imports = [../modules/nje-ii];
     networking.nftables.enable = useNftables;
@@ -12,7 +15,7 @@
       ipAddress = "192.168.1.${toString config.virtualisation.test.nodeNumber}";
       openFirewall = true;
       nodeName = name;
-      inherit lines;
+      inherit lines fileExits msgExits cmdExits;
     };
   };
 in {
@@ -23,6 +26,19 @@ in {
         {
           name = "NIXOS2";
           addr = "192.168.1.2";
+        }
+      ];
+      msgExits = [
+        {
+          toUser = "CHECK";
+          toNode = "NIXOS1";
+          action = "RUN";
+          program = ["/run/current-system/sw/bin/touch" "/var/lib/nje-ii/check-passed"];
+        }
+        {
+          fromNode = "NIXOS2";
+          action = "RUN";
+          program = ["/run/current-system/sw/bin/touch" "/var/lib/nje-ii/nixos2-response"];
         }
       ];
     };
@@ -44,5 +60,13 @@ in {
 
     c1.wait_for_unit("multi-user.target")
     c2.wait_for_unit("multi-user.target")
+
+    # Self-loopback.
+    c1.succeed("tell -m CHECK@NIXOS1 hello")
+    c1.wait_until_succeeds("test -f /var/lib/nje-ii/check-passed")
+
+    # NIXOS1 -> NIXOS2 -> NIXOS1 round-trip.
+    c1.succeed("tell -c NIXOS2 ECHO hello")
+    c1.wait_until_succeeds("test -f /var/lib/nje-ii/nixos2-response")
   '';
 }
