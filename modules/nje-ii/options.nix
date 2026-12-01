@@ -60,6 +60,227 @@
       };
     };
   };
+
+  fileExitSubmodule = types.submodule {
+    options = {
+      toUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      toNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fileName = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          File name pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fileType = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          File type pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      spoolType = mkOption {
+        type = types.enum ["*" "SYSIN" "PRINT" "PUNCH"];
+        default = "*";
+        description = "Spool type to match.";
+      };
+      jobClass = mkOption {
+        type = typeJobClass;
+        default = "*";
+        description = "Job class to match. One character, or '*' for any.";
+      };
+      fromUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fromNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      distribution = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Distribution name pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      spoolDir = mkOption {
+        type = types.str;
+        default = "default";
+        description = "Alternate spool directory path, or 'default'.";
+      };
+      action = mkOption {
+        type = types.enum ["KEEP" "DISCARD" "RUN"];
+        description = ''
+          What to do with a matching file.
+          'KEEP' keeps it, 'DISCARD' deletes it, 'RUN' executes a program.
+        '';
+      };
+      program = mkOption {
+        type = types.listOf types.str;
+        default = [];
+        description = ''
+          Commandline for 'RUN' action.
+          Run without a shell, force-split on spaces, no quoting necessary, but has some shell-esque variables replaced:
+          $SPOOL, $TOUSER, $TONODE, $FRUSER, $FRNODE,
+          $FNAME, $FTYPE, $CLASS, $TAG, $SPTYPE
+
+          These are NOT passed as environment variables.
+        '';
+      };
+    };
+  };
+
+  cmdExitSubmodule = types.submodule {
+    options = {
+      toUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      toNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fromUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fromNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      pattern = mkOption {
+        type = types.str;
+        description = "Command pattern to match.";
+      };
+      action = mkOption {
+        type = types.enum ["BUILTIN" "RUN"];
+        description = ''
+          Action to take when a command matches.
+          'BUILTIN' runs a built-in action, 'RUN' executes a program.
+        '';
+      };
+      builtin = mkOption {
+        type = types.nullOr types.str;
+        description = "Arguments for 'BUILTIN' action, like 'HELP', 'HARDCODED', 'ERROR' and 'ALIAS'.";
+      };
+      program = mkOption {
+        type = types.listOf types.str;
+        default = [];
+        description = ''
+          Commandline for 'RUN' action.
+          Run without a shell, force-split on spaces, no quoting necessary, but has some shell-esque variables replaced:
+          $SPOOL, $TOUSER, $TONODE, $FRUSER, $FRNODE,
+          $FNAME, $FTYPE, $CLASS, $TAG, $SPTYPE
+
+          These are NOT passed as environment variables.
+        '';
+      };
+      help = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Optional help-text to append to HELP command.";
+      };
+    };
+  };
+
+  msgExitSubmodule = types.submodule {
+    options = {
+      toUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      toNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Destination node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fromUser = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender user pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      fromNode = mkOption {
+        type = typeIdentPattern;
+        default = "*";
+        description = ''
+          Sender node pattern to match.
+          '*' matches any, '.' matches blank recipient, anything else matches exactly.
+        '';
+      };
+      action = mkOption {
+        type = types.enum ["BRCAST" "RUN" "DISCARD"];
+        description = ''
+          Action to take when a message matches.
+          'BRCAST' sends the message to all ttys of a logged-in user, 'RUN' executes a program,
+          'DISCARD' just throws the message away.
+        '';
+      };
+      program = mkOption {
+        type = types.listOf types.str;
+        default = [];
+        description = ''
+          Commandline for 'RUN' action.
+          Run without a shell, force-split on spaces, no quoting necessary, but has some shell-esque variables replaced:
+          $SPOOL, $TOUSER, $TONODE, $FRUSER, $FRNODE,
+          $FNAME, $FTYPE, $CLASS, $TAG, $SPTYPE
+
+          These are NOT passed as environment variables.
+        '';
+      };
+    };
+  };
 in {
   options.services.nje-ii = {
     enable = mkEnableOption "NJE-II (RSCS emulator)";
@@ -113,6 +334,31 @@ in {
     lines = mkOption {
       type = types.nonEmptyListOf lineSubmodule;
       description = "Links to remote nodes. Must have at least one.";
+    };
+
+    fileExits = mkOption {
+      type = types.listOf fileExitSubmodule;
+      default = [];
+      description = ''
+        Additional file-exit.cf entries.
+        These are written before the default catch-all.
+      '';
+    };
+    cmdExits = mkOption {
+      type = types.listOf cmdExitSubmodule;
+      default = [];
+      description = ''
+        Additional msg-exit.cf command entries.
+        These are written before the default catch-all.
+      '';
+    };
+    msgExits = mkOption {
+      type = types.listOf msgExitSubmodule;
+      default = [];
+      description = ''
+        Additional msg-exit.cf message entries.
+        These are written before the default catch-all.
+      '';
     };
   };
 }

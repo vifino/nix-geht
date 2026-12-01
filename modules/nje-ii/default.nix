@@ -128,8 +128,12 @@ in {
         RemainAfterExit = true;
         User = "nje";
         Group = "nje";
+        RuntimeDirectory = "nje-ii";
+        RuntimeDirectoryMode = "0750";
+
+        # Hardening.
         ProtectSystem = "strict";
-        ReadWritePaths = [stateDir];
+        ReadWritePaths = [stateDir spoolDir];
         PrivateDevices = true;
         PrivateTmp = true;
         ProtectHome = true;
@@ -154,19 +158,23 @@ in {
         RemainAfterExit = true;
         User = "nje";
         Group = "nje";
+        RuntimeDirectory = "nje-ii";
+        RuntimeDirectoryMode = "0750";
+
+        ExecStart = [
+          "${cfg.package}/bin/njeroutes ${headerFile} ${netinitFile} ${routeTable}"
+          "${cfg.package}/bin/ucp 'RESCAN ROUTE'"
+        ];
+
+        # Hardening.
         ProtectSystem = "strict";
-        ReadWritePaths = [stateDir];
+        ReadWritePaths = [stateDir spoolDir];
         PrivateDevices = true;
         PrivateTmp = true;
         ProtectHome = true;
         NoNewPrivileges = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
-
-        ExecStart = [
-          "${cfg.package}/bin/njeroutes ${headerFile} ${netinitFile} ${routeTable}"
-          "${cfg.package}/bin/ucp 'RESCAN ROUTE'"
-        ];
       };
     };
 
@@ -215,7 +223,7 @@ in {
         AssertPathExists = [routeTable "/etc/nje-ii/file-exit.cf" "/etc/nje-ii/msg-exit.cf"];
 
         # Hardening.
-        ProtectSystem = "strict";
+        ProtectSystem = "full";
         ReadWritePaths = [spoolDir stateDir logFile acctFile];
         PrivateDevices = true;
         PrivateTmp = true;

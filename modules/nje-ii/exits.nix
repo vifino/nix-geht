@@ -16,8 +16,65 @@
     if builtins.hasSuffix "\n${pad}" padded
     then builtins.removeSuffix pad padded
     else padded;
+
+  fileExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fileName
+        e.fileType
+        e.spoolType
+        e.jobClass
+        e.fromUser
+        e.fromNode
+        e.distribution
+        e.spoolDir
+        e.action
+      ]
+      ++ (lib.optionals (e.action == "RUN") e.program));
+
+  cmdExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fromUser
+        e.fromNode
+        "C"
+        "\"${e.pattern}\""
+      ]
+      ++ (
+        if (e.action == "BUILTIN")
+        then ["BUILTIN" e.builtin]
+        else ["RUN"] ++ e.program
+      ));
+
+  msgExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fromUser
+        e.fromNode
+        "M"
+      ]
+      ++ (
+        if (e.action == "RUN")
+        then ["RUN"] ++ e.program
+        else [e.action]
+      ));
 in {
   config = lib.mkIf cfg.enable {
+    assertions = let
+      badFileExitsNoProg = builtins.filter (e: e.action == "RUN" && e.program == []) cfg.fileExits;
+    in [
+      {
+        assertion = badFileExitsNoProg == [];
+        message =
+          lib.concatMapStringsSep "\n"
+          (e: "services.nje-ii.fileExits: entry has action \"RUN\" but no \"program\" set\n  ${fileExitLine e}")
+          badFileExitsNoProg;
+      }
+    ];
+
     # File exits.
     environment.etc."nje-ii/file-exit.cf".mode = "0644";
     environment.etc."nje-ii/file-exit.cf".text = ''
@@ -27,6 +84,7 @@ in {
       Postmast-Dir: ${postmastDir}
 
       Exit-Table:
+      ${lib.concatMapStringsSep "\n" fileExitLine cfg.fileExits}
       ${lib.optionalString cfg.mailer ''
         # Handle mail.
         MAILER ${cfg.nodeName} * * PUN M * * * default RUN ${cfg.package}/bin/mailify $SPOOL
@@ -64,6 +122,8 @@ in {
       . ${cfg.nodeName} * * C "CP*QUERY T*IME"     BUILTIN ALIAS CPQ $2
       . ${cfg.nodeName} * * C "EC*HO **"           RUN ${cfg.package}/bin/tell -s $FRUSER@$FRNODE *CMD was '$TEXT'
 
+      # Other command exits.
+      ${lib.concatMapStringsSep "\n" cmdExitLine cfg.cmdExits}
       ${lib.optionalString cfg.relayCommands ''
         # Allow other nodes to send NMRs to some node via MSG/CMD relay.
         . ${cfg.nodeName} * * C "M * * * **"       BUILTIN HARDCODED
@@ -75,6 +135,15 @@ in {
       ''}
       # Default when no other command matches.
       . ${cfg.nodeName} * * C "**"                 BUILTIN ERROR
+
+      # Message exits.
+      ECHO ${cfg.nodeName} . * M DISCARD
+      ECHO ${cfg.nodeName} * * M RUN ${cfg.package}/bin/tell -u echo $FRUSER@$FRNODE *Got Message: '$TEXT'
+
+      ${lib.concatMapStringsSep "\n" msgExitLine cfg.msgExits}
+
+      # Default when no other message matches.
+      * * * * M BRCAST
     '';
 
     # Help file.
