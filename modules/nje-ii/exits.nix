@@ -16,8 +16,89 @@
     if builtins.hasSuffix "\n${pad}" padded
     then builtins.removeSuffix pad padded
     else padded;
+
+  fileExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fileName
+        e.fileType
+        e.spoolType
+        e.jobClass
+        e.fromUser
+        e.fromNode
+        e.distribution
+        e.spoolDir
+        e.action
+      ]
+      ++ (lib.optionals (e.action == "RUN") e.program));
+
+  cmdExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fromUser
+        e.fromNode
+        "C"
+        "\"${e.pattern}\""
+      ]
+      ++ (
+        if (e.action == "BUILTIN")
+        then ["BUILTIN" e.builtin]
+        else ["RUN"] ++ e.program
+      ));
+
+  msgExitLine = e:
+    builtins.concatStringsSep " " ([
+        e.toUser
+        e.toNode
+        e.fromUser
+        e.fromNode
+        "M"
+      ]
+      ++ (
+        if (e.action == "RUN")
+        then ["RUN"] ++ e.program
+        else [e.action]
+      ));
 in {
   config = lib.mkIf cfg.enable {
+    assertions = let
+      badFileExitsNoProg = builtins.filter (e: e.action == "RUN" && e.program == []) cfg.fileExits;
+      badCmdExitsNoProg = builtins.filter (e: e.action == "RUN" && e.program == []) cfg.cmdExits;
+      badCmdExitsNoBuiltin = builtins.filter (e: e.action == "BUILTIN" && e.builtin == null) cfg.cmdExits;
+      badMsgExitsNoProg = builtins.filter (e: e.action == "RUN" && e.program == []) cfg.msgExits;
+    in [
+      {
+        assertion = badFileExitsNoProg == [];
+        message =
+          lib.concatMapStringsSep "\n"
+          (e: "services.nje-ii.fileExits: entry has action \"RUN\" but no \"program\" set\n  ${fileExitLine e}")
+          badFileExitsNoProg;
+      }
+      {
+        assertion = badCmdExitsNoProg == [];
+        message =
+          lib.concatMapStringsSep "\n"
+          (e: "services.nje-ii.cmdExits: entry has action \"RUN\" but no \"program\" set\n  ${cmdExitLine e}")
+          badCmdExitsNoProg;
+      }
+      {
+        assertion = badCmdExitsNoBuiltin == [];
+        message =
+          lib.concatMapStringsSep "\n"
+          (e: "services.nje-ii.cmdExits: entry has action \"BUILTIN\" but no \"builtin\" set (pattern: ${e.pattern})")
+          badCmdExitsNoBuiltin;
+      }
+      {
+        assertion = badMsgExitsNoProg == [];
+        message =
+          lib.concatMapStringsSep "\n"
+          (e: "services.nje-ii.msgExits: entry has action \"RUN\" but no \"program\" set\n  ${msgExitLine e}")
+          badMsgExitsNoProg;
+      }
+    ];
+
     # File exits.
     environment.etc."nje-ii/file-exit.cf".mode = "0644";
     environment.etc."nje-ii/file-exit.cf".text = ''
@@ -27,6 +108,7 @@ in {
       Postmast-Dir: ${postmastDir}
 
       Exit-Table:
+      ${lib.concatMapStringsSep "\n" fileExitLine cfg.fileExits}
       ${lib.optionalString cfg.mailer ''
         # Handle mail.
         MAILER ${cfg.nodeName} * * PUN M * * * default RUN ${cfg.package}/bin/mailify $SPOOL
@@ -64,6 +146,8 @@ in {
       . ${cfg.nodeName} * * C "CP*QUERY T*IME"     BUILTIN ALIAS CPQ $2
       . ${cfg.nodeName} * * C "EC*HO **"           RUN ${cfg.package}/bin/tell -s $FRUSER@$FRNODE *CMD was '$TEXT'
 
+      # Other command exits.
+      ${lib.concatMapStringsSep "\n" cmdExitLine cfg.cmdExits}
       ${lib.optionalString cfg.relayCommands ''
         # Allow other nodes to send NMRs to some node via MSG/CMD relay.
         . ${cfg.nodeName} * * C "M * * * **"       BUILTIN HARDCODED
@@ -75,6 +159,15 @@ in {
       ''}
       # Default when no other command matches.
       . ${cfg.nodeName} * * C "**"                 BUILTIN ERROR
+
+      # Message exits.
+      ECHO ${cfg.nodeName} . * M DISCARD
+      ECHO ${cfg.nodeName} * * M RUN ${cfg.package}/bin/tell -u echo $FRUSER@$FRNODE *Got Message: '$TEXT'
+
+      ${lib.concatMapStringsSep "\n" msgExitLine cfg.msgExits}
+
+      # Default when no other message matches.
+      * * * * M BRCAST
     '';
 
     # Help file.
@@ -97,6 +190,9 @@ in {
         MSG node user text..  - A way to send a NMR to some node via msg relay.
         CMD node text..       - A way to send a NMR to some node via cmd relay.
       '')}
+      ${lib.optionalString (lib.any (e: e.help != null) cfg.cmdExits)
+        (lib.concatMapStringsSep "\n" (e: "  ${e.help}")
+          (lib.filter (e: e.help != null) cfg.cmdExits))}
     '';
 
     # Trigger njed to reload the exits when changed.
@@ -119,15 +215,37 @@ in {
         RemainAfterExit = true;
         User = "nje";
         Group = "nje";
+        RuntimeDirectory = "nje-ii";
+        RuntimeDirectoryMode = "0750";
+
+        ExecStart = "${cfg.package}/bin/ucp 'RESCAN EXITS'";
+
+        RestrictAddressFamilies = ["AF_UNIX"];
+
+        # Hardening, following https://wiki.nixos.org/wiki/Systemd/Hardening
         ProtectSystem = "strict";
         PrivateDevices = true;
         PrivateTmp = true;
+        PrivateMounts = true;
+        PrivateIPC = true;
         ProtectHome = true;
-        NoNewPrivileges = true;
+        ProtectHostname = true;
+        ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
-
-        ExecStart = "${cfg.package}/bin/ucp 'RESCAN EXITS'";
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectProc = "invisible";
+        NoNewPrivileges = true;
+        RestrictSUIDSGID = true;
+        RestrictRealtime = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        KeyringMode = "private";
+        MemoryDenyWriteExecute = true;
+        RemoveIPC = true;
+        SystemCallArchitectures = "native";
+        SystemCallErrorNumber = "EPERM";
       };
     };
   };
