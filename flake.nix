@@ -16,6 +16,7 @@
       "x86_64-darwin"
     ];
     forAllSystems = nixpkgs.lib.genAttrs systems;
+    forLinuxSystems = nixpkgs.lib.genAttrs ["aarch64-linux" "x86_64-linux" "i686-linux"];
   in {
     formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.alejandra);
     packages = forAllSystems (system: (import ./pkgs {
@@ -24,5 +25,14 @@
       pkgs = nixpkgs.legacyPackages.${system};
     }));
     nixosModules = import ./modules;
+    checks = forLinuxSystems (system: let
+      pkgs = nixpkgs.legacyPackages.${system};
+      inherit (pkgs.testers) runNixOSTest;
+    in {
+      nje-ii = runNixOSTest {
+        name = "nje-ii";
+        imports = [./tests/nje-ii.nix];
+      };
+    });
   };
 }
