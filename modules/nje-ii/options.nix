@@ -327,8 +327,8 @@ in {
       default = null;
       description = "Extra ROUTEs to put into the routing table header: ROUTE <node> <link> [ASCII/EBCDIC]";
       example = ''
-        ROUTE NIXOS2 LABGW
-        ROUTE NIXOS3 LABGW
+        ROUTE NIXOS2 LABGW ASCII
+        ROUTE NIXOS3 LABGW ASCII
       '';
     };
 
