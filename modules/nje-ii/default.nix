@@ -35,7 +35,7 @@
     #
     # Add one line per remote NJE node, same format as IBM RSCS V1:
     #
-    #   ROUTE <node <link> [desc..]
+    #   ROUTE <node> <link> [desc..]
     #
     # Examples:
     #   ROUTE VERS1305 YAGI     EARN     NL
@@ -43,6 +43,33 @@
     #   ROUTE LINUX2   LINUX1
     #
   '';
+
+  # Hardening, following https://wiki.nixos.org/wiki/Systemd/Hardening.
+  hardening = {
+    ProtectSystem = "strict";
+    PrivateDevices = true;
+    PrivateTmp = true;
+    PrivateMounts = true;
+    PrivateIPC = true;
+    ProtectHome = true;
+    ProtectHostname = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectProc = "invisible";
+    NoNewPrivileges = true;
+    RestrictSUIDSGID = true;
+    RestrictRealtime = true;
+    RestrictNamespaces = true;
+    LockPersonality = true;
+    KeyringMode = "private";
+    MemoryDenyWriteExecute = true;
+    RemoveIPC = true;
+    SystemCallArchitectures = "native";
+    SystemCallErrorNumber = "EPERM";
+  };
 
   lineBlock = i: line: ''
     LINE ${toString i} ${line.name}
@@ -123,24 +150,20 @@ in {
       before = ["njed.service"];
       after = ["systemd-tmpfiles-setup.service"];
 
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        User = "nje";
-        Group = "nje";
-        RuntimeDirectory = "nje-ii";
-        RuntimeDirectoryMode = "0750";
+      serviceConfig =
+        {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "nje";
+          Group = "nje";
+          RuntimeDirectory = "nje-ii";
+          RuntimeDirectoryMode = "0750";
 
-        # Hardening.
-        ProtectSystem = "strict";
-        ReadWritePaths = [stateDir spoolDir];
-        PrivateDevices = true;
-        PrivateTmp = true;
-        ProtectHome = true;
-        NoNewPrivileges = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-      };
+          ReadWritePaths = [stateDir spoolDir];
+          RestrictAddressFamilies = ["AF_UNIX"];
+        }
+        // hardening;
+
       script = ''
         test -f ${netinitFile} || install -m 0644 ${netinitTemplate} ${netinitFile}
         ${cfg.package}/bin/njeroutes ${headerFile} ${netinitFile} ${routeTable}
@@ -153,29 +176,24 @@ in {
       after = ["njed.service"];
       requires = ["njed.service"];
 
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        User = "nje";
-        Group = "nje";
-        RuntimeDirectory = "nje-ii";
-        RuntimeDirectoryMode = "0750";
+      serviceConfig =
+        {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "nje";
+          Group = "nje";
+          RuntimeDirectory = "nje-ii";
+          RuntimeDirectoryMode = "0750";
 
-        ExecStart = [
-          "${cfg.package}/bin/njeroutes ${headerFile} ${netinitFile} ${routeTable}"
-          "${cfg.package}/bin/ucp 'RESCAN ROUTE'"
-        ];
+          ExecStart = [
+            "${cfg.package}/bin/njeroutes ${headerFile} ${netinitFile} ${routeTable}"
+            "${cfg.package}/bin/ucp 'RESCAN ROUTE'"
+          ];
 
-        # Hardening.
-        ProtectSystem = "strict";
-        ReadWritePaths = [stateDir spoolDir];
-        PrivateDevices = true;
-        PrivateTmp = true;
-        ProtectHome = true;
-        NoNewPrivileges = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-      };
+          ReadWritePaths = [stateDir spoolDir];
+          RestrictAddressFamilies = ["AF_UNIX"];
+        }
+        // hardening;
     };
 
     systemd.paths.njed-routes = {
@@ -205,33 +223,39 @@ in {
       restartTriggers = [
         config.environment.etc."nje-ii/main.cf".source
       ];
-      serviceConfig = {
-        Type = "simple";
-        Group = "nje";
-        RuntimeDirectory = "nje-ii";
-        RuntimeDirectoryMode = "0750";
-        #PIDFile = "/run/nje-ii/nje.pid";
-        Restart = "on-failure";
-        RestartSec = "10";
+      serviceConfig =
+        {
+          Type = "simple";
+          Group = "nje";
+          RuntimeDirectory = "nje-ii";
+          RuntimeDirectoryMode = "0750";
+          Restart = "on-failure";
+          RestartSec = "10";
 
-        ExecStart = "${cfg.package}/bin/njed ${toString cfg.logLevel} foreground";
-        ExecStartPost = "${lib.getExe njedReady}";
-        TimeoutStartSec = "30";
-        ExecStop = "${cfg.package}/bin/ucp SHUTDOWN";
-        TimeoutStopSec = "30";
+          ExecStart = "${cfg.package}/bin/njed ${toString cfg.logLevel} foreground";
+          ExecStartPost = "${lib.getExe njedReady}";
+          TimeoutStartSec = "30";
+          ExecStop = "${cfg.package}/bin/ucp SHUTDOWN";
+          TimeoutStopSec = "30";
 
-        AssertPathExists = [routeTable "/etc/nje-ii/file-exit.cf" "/etc/nje-ii/msg-exit.cf"];
+          AssertPathExists = [routeTable "/etc/nje-ii/file-exit.cf" "/etc/nje-ii/msg-exit.cf"];
 
-        # Hardening.
-        ProtectSystem = "full";
-        ReadWritePaths = [spoolDir stateDir logFile acctFile];
-        PrivateDevices = true;
-        PrivateTmp = true;
-        ProtectHome = true;
-        NoNewPrivileges = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-      };
+          ReadWritePaths = [spoolDir stateDir logFile acctFile];
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_INET"
+            "AF_INET6"
+          ];
+          # njed chowns/chmods spool files.
+          # @system-service excludes @chown and does not cover chmod.
+          SystemCallFilter = [
+            "@system-service"
+            "@chown"
+            "chmod"
+            "~@privileged"
+          ];
+        }
+        // hardening;
     };
 
     environment.systemPackages = [cfg.package njedReady];
