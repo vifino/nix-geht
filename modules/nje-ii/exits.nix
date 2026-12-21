@@ -5,6 +5,7 @@
   ...
 }: let
   cfg = config.services.nje-ii;
+  hardening = import ./hardening.nix;
   spoolDir = "/var/spool/bitnet";
   postmastDir = "${spoolDir}/POSTMAST";
 
@@ -210,43 +211,20 @@ in {
         config.environment.etc."nje-ii/cmd-help.txt".source
       ];
 
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        User = "nje";
-        Group = "nje";
-        RuntimeDirectory = "nje-ii";
-        RuntimeDirectoryMode = "0750";
+      serviceConfig =
+        {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = "nje";
+          Group = "nje";
+          RuntimeDirectory = "nje-ii";
+          RuntimeDirectoryMode = "0750";
 
-        ExecStart = "${cfg.package}/bin/ucp 'RESCAN EXITS'";
+          ExecStart = "${cfg.package}/bin/ucp 'RESCAN EXITS'";
 
-        RestrictAddressFamilies = ["AF_UNIX"];
-
-        # Hardening, following https://wiki.nixos.org/wiki/Systemd/Hardening
-        ProtectSystem = "strict";
-        PrivateDevices = true;
-        PrivateTmp = true;
-        PrivateMounts = true;
-        PrivateIPC = true;
-        ProtectHome = true;
-        ProtectHostname = true;
-        ProtectKernelTunables = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-        ProtectControlGroups = true;
-        ProtectClock = true;
-        ProtectProc = "invisible";
-        NoNewPrivileges = true;
-        RestrictSUIDSGID = true;
-        RestrictRealtime = true;
-        RestrictNamespaces = true;
-        LockPersonality = true;
-        KeyringMode = "private";
-        MemoryDenyWriteExecute = true;
-        RemoveIPC = true;
-        SystemCallArchitectures = "native";
-        SystemCallErrorNumber = "EPERM";
-      };
+          RestrictAddressFamilies = ["AF_UNIX"];
+        }
+        // hardening;
     };
   };
 }

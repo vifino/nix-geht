@@ -1,7 +1,7 @@
 {
-  config,
   lib,
   pkgs,
+  config,
   ...
 }: let
   cfg = config.services.nje-ii;
@@ -20,6 +20,18 @@
   # Match bare IPv4.
   # Can't use backreferences, \b, \d, etc.. as it's just C++ std::regex. Sucks.
   typeIPv4 = types.strMatching "^(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})){3}$";
+
+  # Exit-table pattern: '*' matches any, '.' matches blank,
+  # anything else matches exactly.
+  mkPatternOption = name:
+    mkOption {
+      type = typeIdentPattern;
+      default = "*";
+      description = ''
+        ${name} pattern to match.
+        '*' matches any, '.' matches blank recipient, anything else matches exactly.
+      '';
+    };
 
   lineSubmodule = types.submodule {
     options = {
@@ -45,7 +57,7 @@
       };
       tcpSize = mkOption {
         # read_config.c parses this with %d into a C int.
-        type = types.ints.s32;
+        type = types.ints.positive;
         default = 8192;
         description = "TCP send buffer size.";
       };
@@ -64,38 +76,10 @@
 
   fileExitSubmodule = types.submodule {
     options = {
-      toUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      toNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fileName = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          File name pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fileType = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          File type pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
+      toUser = mkPatternOption "Destination user";
+      toNode = mkPatternOption "Destination node";
+      fileName = mkPatternOption "File name";
+      fileType = mkPatternOption "File type";
       spoolType = mkOption {
         type = types.enum ["*" "SYSIN" "PRINT" "PUNCH"];
         default = "*";
@@ -106,30 +90,9 @@
         default = "*";
         description = "Job class to match. One character, or '*' for any.";
       };
-      fromUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fromNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      distribution = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Distribution name pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
+      fromUser = mkPatternOption "Sender user";
+      fromNode = mkPatternOption "Sender node";
+      distribution = mkPatternOption "Distribution name";
       spoolDir = mkOption {
         type = types.str;
         default = "default";
@@ -159,38 +122,10 @@
 
   cmdExitSubmodule = types.submodule {
     options = {
-      toUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      toNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fromUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fromNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
+      toUser = mkPatternOption "Destination user";
+      toNode = mkPatternOption "Destination node";
+      fromUser = mkPatternOption "Sender user";
+      fromNode = mkPatternOption "Sender node";
       pattern = mkOption {
         type = types.str;
         description = "Command pattern to match.";
@@ -204,6 +139,7 @@
       };
       builtin = mkOption {
         type = types.nullOr types.str;
+        default = null;
         description = "Arguments for 'BUILTIN' action, like 'HELP', 'HARDCODED', 'ERROR' and 'ALIAS'.";
       };
       program = mkOption {
@@ -228,38 +164,10 @@
 
   msgExitSubmodule = types.submodule {
     options = {
-      toUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      toNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Destination node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fromUser = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender user pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
-      fromNode = mkOption {
-        type = typeIdentPattern;
-        default = "*";
-        description = ''
-          Sender node pattern to match.
-          '*' matches any, '.' matches blank recipient, anything else matches exactly.
-        '';
-      };
+      toUser = mkPatternOption "Destination user";
+      toNode = mkPatternOption "Destination node";
+      fromUser = mkPatternOption "Sender user";
+      fromNode = mkPatternOption "Sender node";
       action = mkOption {
         type = types.enum ["BRCAST" "RUN" "DISCARD"];
         description = ''
@@ -290,6 +198,7 @@ in {
       type = types.package;
       default = pkgs.callPackage ../../pkgs/nje-ii.nix {};
       defaultText = "pkgs.nje-ii";
+      description = "NJE-II package to use.";
     };
 
     # Daemon options in nje.cf
@@ -335,6 +244,12 @@ in {
     lines = mkOption {
       type = types.nonEmptyListOf lineSubmodule;
       description = "Links to remote nodes. Must have at least one.";
+      example = [
+        {
+          name = "NIXOS2";
+          addr = "192.168.1.2";
+        }
+      ];
     };
 
     fileExits = mkOption {

@@ -5,6 +5,7 @@
   ...
 }: let
   cfg = config.services.nje-ii;
+  hardening = import ./hardening.nix;
 
   spoolDir = "/var/spool/bitnet";
   postmastDir = "${spoolDir}/POSTMAST";
@@ -44,33 +45,6 @@
     #
   '';
 
-  # Hardening, following https://wiki.nixos.org/wiki/Systemd/Hardening.
-  hardening = {
-    ProtectSystem = "strict";
-    PrivateDevices = true;
-    PrivateTmp = true;
-    PrivateMounts = true;
-    PrivateIPC = true;
-    ProtectHome = true;
-    ProtectHostname = true;
-    ProtectKernelTunables = true;
-    ProtectKernelModules = true;
-    ProtectKernelLogs = true;
-    ProtectControlGroups = true;
-    ProtectClock = true;
-    ProtectProc = "invisible";
-    NoNewPrivileges = true;
-    RestrictSUIDSGID = true;
-    RestrictRealtime = true;
-    RestrictNamespaces = true;
-    LockPersonality = true;
-    KeyringMode = "private";
-    MemoryDenyWriteExecute = true;
-    RemoveIPC = true;
-    SystemCallArchitectures = "native";
-    SystemCallErrorNumber = "EPERM";
-  };
-
   lineBlock = i: line: ''
     LINE ${toString i} ${line.name}
       TYPE        UNIX_TCP
@@ -89,8 +63,28 @@ in {
   ];
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = (builtins.length cfg.lines) <= 10;
+        message = "services.nje-ii.lines: at most 10 lines are supported by NJE-II (ABSMAX_LINES).";
+      }
+      {
+        assertion = (builtins.length cfg.informUsers) <= 8;
+        message = "services.nje-ii.informUsers: at most 8 users are supported by NJE-II (MAX_INFORM).";
+      }
+      {
+        assertion = (lib.unique (map (l: l.name) cfg.lines)) == (map (l: l.name) cfg.lines);
+        message = "services.nje-ii.lines: line names must be unique.";
+      }
+      {
+        assertion = (lib.unique (map (l: l.addr) cfg.lines)) == (map (l: l.addr) cfg.lines);
+        message = "services.nje-ii.lines: line addresses must be unique.";
+      }
+    ];
+
     users.groups.nje = {};
     users.users.nje = {
+      description = "NJE-II daemon";
       isSystemUser = true;
       group = "nje";
       home = stateDir;
