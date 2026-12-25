@@ -36,6 +36,10 @@
       pkgs = nixpkgsFor.${system};
       inherit (pkgs.testers) runNixOSTest;
     in {
+      hercules = runNixOSTest {
+        name = "hercules";
+        imports = [./tests/hercules.nix];
+      };
       nje-ii = runNixOSTest {
         name = "nje-ii";
         imports = [./tests/nje-ii.nix];
